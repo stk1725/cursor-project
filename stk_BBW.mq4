@@ -22,7 +22,7 @@
 #property strict
 
 //---- input parameters
-extern ENUM_TIMEFRAMES TimeFrame    = PERIOD_H1;
+extern int             TimeFrame    = PERIOD_H1;
 extern int             BBPeriod     = 20;          // 期間
 extern int             StdDeviation = 2;
 extern color           Up_color     = clrAqua;     // 上昇_color
@@ -65,10 +65,10 @@ color    LastBgColorBelowB = clrBlack;
 //+------------------------------------------------------------------+
 //| 時間足の数値をわかりやすい文字列に変換する補助関数                |
 //+------------------------------------------------------------------+
-string GetTFString(ENUM_TIMEFRAMES tf)
+string GetTFString(int tf)
   {
    if(tf == PERIOD_CURRENT)
-      tf = (ENUM_TIMEFRAMES)Period();
+      tf = Period();
    if(tf == PERIOD_M1)
       return("M1");
    if(tf == PERIOD_M5)
@@ -93,30 +93,30 @@ string GetTFString(ENUM_TIMEFRAMES tf)
 //+------------------------------------------------------------------+
 //| 表示に使う時間足を確定する                                       |
 //+------------------------------------------------------------------+
-ENUM_TIMEFRAMES EffectiveTimeFrame()
+int EffectiveTimeFrame()
   {
-   ENUM_TIMEFRAMES tf = TimeFrame;
+   int tf = TimeFrame;
    if(tf == PERIOD_CURRENT)
-      tf = (ENUM_TIMEFRAMES)Period();
-   if((int)tf < Period())
-      tf = (ENUM_TIMEFRAMES)Period();
+      tf = Period();
+   if(tf < Period())
+      tf = Period();
    return(tf);
   }
 
 //+------------------------------------------------------------------+
 //| 時間足を秒数へ変換する                                           |
 //+------------------------------------------------------------------+
-int TFSeconds(ENUM_TIMEFRAMES tf)
+int TFSeconds(int tf)
   {
    if(tf == PERIOD_CURRENT)
-      tf = (ENUM_TIMEFRAMES)Period();
-   return((int)tf * 60);
+      tf = Period();
+   return(tf * 60);
   }
 
 //+------------------------------------------------------------------+
 //| インジケータ名                                                   |
 //+------------------------------------------------------------------+
-string IndicatorName(ENUM_TIMEFRAMES tf)
+string IndicatorName(int tf)
   {
    return("Bandswidth-L-MTF-" + GetTFString(tf) + "(" +
           IntegerToString(BBPeriod) + "," + IntegerToString(StdDeviation) + ")");
@@ -125,12 +125,12 @@ string IndicatorName(ENUM_TIMEFRAMES tf)
 //+------------------------------------------------------------------+
 //| BBW値を計算する                                                  |
 //+------------------------------------------------------------------+
-double CalculateBBW(ENUM_TIMEFRAMES tf, int shift)
+double CalculateBBW(int tf, int shift)
   {
    if(shift < 0)
       return(EMPTY_VALUE);
 
-   double middle = iBands(NULL, tf, BBPeriod, StdDeviation, 0, PRICE_CLOSE, MODE_MAIN, shift);
+   double middle = iMA(NULL, tf, BBPeriod, 0, MODE_SMA, PRICE_CLOSE, shift);
    if(middle == 0.0)
       return(EMPTY_VALUE);
 
@@ -142,7 +142,7 @@ double CalculateBBW(ENUM_TIMEFRAMES tf, int shift)
 //+------------------------------------------------------------------+
 //| 同じ上位足インデックスのBBW値を再利用する                         |
 //+------------------------------------------------------------------+
-double CachedBBW(ENUM_TIMEFRAMES tf, int shift, int &cached_shift, double &cached_value)
+double CachedBBW(int tf, int shift, int &cached_shift, double &cached_value)
   {
    if(shift < 0)
       return(EMPTY_VALUE);
@@ -213,20 +213,31 @@ void UpdateBackgroundZone(string name, datetime t1, double v1, datetime t2, doub
   {
    string obj_name = ObjPrefix + name;
 
-   if(ObjectFind(0, obj_name) < 0)
+   if(ObjectFind(obj_name) < 0)
      {
-      ObjectCreate(0, obj_name, OBJ_RECTANGLE, win, t1, v1, t2, v2);
-      ObjectSetInteger(0, obj_name, OBJPROP_BACK, true);
-      ObjectSetInteger(0, obj_name, OBJPROP_SELECTABLE, false);
-      ObjectSetInteger(0, obj_name, OBJPROP_HIDDEN, true);
+      ObjectCreate(obj_name, OBJ_RECTANGLE, win, t1, v1, t2, v2);
+      ObjectSet(obj_name, OBJPROP_BACK, 1);
      }
    else
      {
-      ObjectMove(0, obj_name, 0, t1, v1);
-      ObjectMove(0, obj_name, 1, t2, v2);
+      ObjectMove(obj_name, 0, t1, v1);
+      ObjectMove(obj_name, 1, t2, v2);
      }
 
-   ObjectSetInteger(0, obj_name, OBJPROP_COLOR, clr);
+   ObjectSet(obj_name, OBJPROP_COLOR, clr);
+  }
+
+//+------------------------------------------------------------------+
+//| このインジケータが作った背景だけを削除する                         |
+//+------------------------------------------------------------------+
+void DeleteBackgroundObjects()
+  {
+   for(int i = ObjectsTotal() - 1; i >= 0; i--)
+     {
+      string name = ObjectName(i);
+      if(StringFind(name, ObjPrefix, 0) == 0)
+         ObjectDelete(name);
+     }
   }
 
 //+------------------------------------------------------------------+
@@ -234,7 +245,7 @@ void UpdateBackgroundZone(string name, datetime t1, double v1, datetime t2, doub
 //+------------------------------------------------------------------+
 int init()
   {
-   ENUM_TIMEFRAMES tf = EffectiveTimeFrame();
+   int tf = EffectiveTimeFrame();
 
    ObjPrefix = "BBW_L_MTF_BG_" + Symbol() + "_" + IntegerToString(Period()) + "_" +
                GetTFString(tf) + "_" + IntegerToString(BBPeriod) + "_" +
@@ -271,8 +282,8 @@ int init()
    SetIndexLabel(0, short_name);
    SetIndexDrawBegin(0, BBPeriod);
 
-   IndicatorSetDouble(INDICATOR_LEVELVALUE, 0, Level_A);
-   IndicatorSetDouble(INDICATOR_LEVELVALUE, 1, Level_B);
+   SetLevelValue(0, Level_A);
+   SetLevelValue(1, Level_B);
 
    return(0);
   }
@@ -282,7 +293,7 @@ int init()
 //+------------------------------------------------------------------+
 void deinit()
   {
-   ObjectsDeleteAll(0, ObjPrefix);
+   DeleteBackgroundObjects();
    ChartRedraw();
   }
 
@@ -299,7 +310,7 @@ int start()
    if(counted_bars < 0)
       return(-1);
 
-   ENUM_TIMEFRAMES tf = EffectiveTimeFrame();
+   int tf = EffectiveTimeFrame();
 
    int limit = Bars - BBPeriod - 1;
    if(counted_bars > BBPeriod)
@@ -393,7 +404,7 @@ int start()
       if(BackgroundNeedsUpdate(window_idx, win_max, win_min))
         {
          datetime time_start = Time[Bars - 1];
-         datetime time_end = Time[0] + TFSeconds((ENUM_TIMEFRAMES)Period()) * 200;
+         datetime time_end = Time[0] + TFSeconds(Period()) * 200;
 
          UpdateBackgroundZone("AboveA", time_start, win_max, time_end, Level_A, Color_Above_A, window_idx);
          UpdateBackgroundZone("Middle", time_start, Level_A, time_end, Level_B, Color_Middle, window_idx);
