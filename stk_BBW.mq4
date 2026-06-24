@@ -16,7 +16,8 @@
 #property indicator_width2 2
 #property indicator_width3 2
 
-#property indicator_level1 0.0008
+#property indicator_level1 0.0015
+#property indicator_level2 0.0005
 
 #property strict
 
@@ -49,12 +50,23 @@ double BBWDn_s[];
 string ObjPrefix = "BBW_L_MTF_BG_";
 
 //+------------------------------------------------------------------+
+//| 表示・計算に使う時間足を確定する補助関数                          |
+//+------------------------------------------------------------------+
+ENUM_TIMEFRAMES ResolveTimeFrame(ENUM_TIMEFRAMES tf)
+  {
+   if(tf == PERIOD_CURRENT)
+      tf = (ENUM_TIMEFRAMES)Period();
+   if(tf < Period())
+      tf = (ENUM_TIMEFRAMES)Period();
+   return(tf);
+  }
+
+//+------------------------------------------------------------------+
 //| 時間足の数値をわかりやすい文字列に変換する補助関数                |
 //+------------------------------------------------------------------+
 string GetTFString(ENUM_TIMEFRAMES tf)
   {
-   if(tf == PERIOD_CURRENT)
-      tf = (ENUM_TIMEFRAMES)Period();
+   tf = ResolveTimeFrame(tf);
    if(tf == PERIOD_M1)
       return("M1");
    if(tf == PERIOD_M5)
@@ -104,6 +116,7 @@ int init()
 
    SetIndexDrawBegin(0,BBPeriod);
 
+   IndicatorSetInteger(INDICATOR_LEVELS, 2);
    IndicatorSetDouble(INDICATOR_LEVELVALUE, 0, Level_A);
    IndicatorSetDouble(INDICATOR_LEVELVALUE, 1, Level_B);
 
@@ -134,11 +147,7 @@ int start()
       for(i=1; i<=BBPeriod; i++)
          BLGBuffer[Bars-i]=0.0;
 
-   ENUM_TIMEFRAMES tf = TimeFrame;
-   if(tf == PERIOD_CURRENT)
-      tf = (ENUM_TIMEFRAMES)Period();
-   if(tf < Period())
-      tf = (ENUM_TIMEFRAMES)Period();
+   ENUM_TIMEFRAMES tf = ResolveTimeFrame(TimeFrame);
 
    i=Bars-BBPeriod-1;
    if(counted_bars>=BBPeriod)
