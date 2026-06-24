@@ -5,7 +5,7 @@
 //+------------------------------------------------------------------+
 #property copyright "stk"
 #property link      "https://stk.com"
-#property version   "2026.06.24"
+#property version   "1.01"
 #property description "stk_BBW with Multi-Timeframe (MTF) Functionality - lightweight version"
 
 #property indicator_separate_window
@@ -49,6 +49,7 @@ double BBWDn_s[];
 // オブジェクト識別用の共通プレフィックス
 string ObjPrefix = "BBW_L_MTF_BG_";
 
+bool     LastBgInitialized = false;
 datetime LastBgBarTime = 0;
 int      LastBgWindow = -1;
 int      LastBgFirstVisible = -1;
@@ -57,9 +58,9 @@ double   LastBgMax = 0.0;
 double   LastBgMin = 0.0;
 double   LastBgLevelA = 0.0;
 double   LastBgLevelB = 0.0;
-color    LastBgColorAboveA = clrNONE;
-color    LastBgColorMiddle = clrNONE;
-color    LastBgColorBelowB = clrNONE;
+color    LastBgColorAboveA = clrBlack;
+color    LastBgColorMiddle = clrBlack;
+color    LastBgColorBelowB = clrBlack;
 
 //+------------------------------------------------------------------+
 //| 時間足の数値をわかりやすい文字列に変換する補助関数                |
@@ -97,9 +98,19 @@ ENUM_TIMEFRAMES EffectiveTimeFrame()
    ENUM_TIMEFRAMES tf = TimeFrame;
    if(tf == PERIOD_CURRENT)
       tf = (ENUM_TIMEFRAMES)Period();
-   if(tf < Period())
+   if((int)tf < Period())
       tf = (ENUM_TIMEFRAMES)Period();
    return(tf);
+  }
+
+//+------------------------------------------------------------------+
+//| 時間足を秒数へ変換する                                           |
+//+------------------------------------------------------------------+
+int TFSeconds(ENUM_TIMEFRAMES tf)
+  {
+   if(tf == PERIOD_CURRENT)
+      tf = (ENUM_TIMEFRAMES)Period();
+   return((int)tf * 60);
   }
 
 //+------------------------------------------------------------------+
@@ -164,7 +175,8 @@ bool BackgroundNeedsUpdate(int window_idx, double win_max, double win_min)
    int first_visible = WindowFirstVisibleBar();
    int bars_per_chart = WindowBarsPerChart();
 
-   if(LastBgBarTime != Time[0] ||
+   if(!LastBgInitialized ||
+      LastBgBarTime != Time[0] ||
       LastBgWindow != window_idx ||
       LastBgFirstVisible != first_visible ||
       LastBgBarsPerChart != bars_per_chart ||
@@ -176,6 +188,7 @@ bool BackgroundNeedsUpdate(int window_idx, double win_max, double win_min)
       LastBgColorMiddle != Color_Middle ||
       LastBgColorBelowB != Color_Below_B)
      {
+      LastBgInitialized = true;
       LastBgBarTime = Time[0];
       LastBgWindow = window_idx;
       LastBgFirstVisible = first_visible;
@@ -209,14 +222,11 @@ void UpdateBackgroundZone(string name, datetime t1, double v1, datetime t2, doub
      }
    else
      {
-      ObjectSetInteger(0, obj_name, OBJPROP_TIME, 0, t1);
-      ObjectSetDouble(0, obj_name, OBJPROP_PRICE, 0, v1);
-      ObjectSetInteger(0, obj_name, OBJPROP_TIME, 1, t2);
-      ObjectSetDouble(0, obj_name, OBJPROP_PRICE, 1, v2);
+      ObjectMove(0, obj_name, 0, t1, v1);
+      ObjectMove(0, obj_name, 1, t2, v2);
      }
 
    ObjectSetInteger(0, obj_name, OBJPROP_COLOR, clr);
-   ObjectSetInteger(0, obj_name, OBJPROP_FILL, true);
   }
 
 //+------------------------------------------------------------------+
@@ -261,8 +271,8 @@ int init()
    SetIndexLabel(0, short_name);
    SetIndexDrawBegin(0, BBPeriod);
 
-   SetLevelValue(0, Level_A);
-   SetLevelValue(1, Level_B);
+   IndicatorSetDouble(INDICATOR_LEVELVALUE, 0, Level_A);
+   IndicatorSetDouble(INDICATOR_LEVELVALUE, 1, Level_B);
 
    return(0);
   }
@@ -383,7 +393,7 @@ int start()
       if(BackgroundNeedsUpdate(window_idx, win_max, win_min))
         {
          datetime time_start = Time[Bars - 1];
-         datetime time_end = Time[0] + PeriodSeconds() * 200;
+         datetime time_end = Time[0] + TFSeconds((ENUM_TIMEFRAMES)Period()) * 200;
 
          UpdateBackgroundZone("AboveA", time_start, win_max, time_end, Level_A, Color_Above_A, window_idx);
          UpdateBackgroundZone("Middle", time_start, Level_A, time_end, Level_B, Color_Middle, window_idx);
